@@ -41,6 +41,8 @@ Read this first, so you are not disappointed.
 
 ## How to install
 
+**The quick way:** download `DirtTownMinimap.exe` from the [latest release](https://github.com/rcoan/dirt-town-minimap/releases/latest), run it and start the game. The file is not code-signed, so Windows may warn about it. To build it yourself instead, follow the steps below.
+
 ### 1. Download this repository
 
 Click **Code > Download ZIP** and extract it to any folder, or use `git clone`.
