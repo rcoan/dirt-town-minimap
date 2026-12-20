@@ -173,7 +173,7 @@ class SiteMap
     {
         SiteMap s = new SiteMap();
         s.Name = name; s.Path = tomlPath;
-        if (tomlPath == null) { s.X0 = -512; s.Z0 = -512; s.Note = "sem imagem para este site"; return s; }
+        if (tomlPath == null) { s.X0 = -512; s.Z0 = -512; s.Note = "no map image for this site"; return s; }
         string text = File.ReadAllText(tomlPath);
         string dir = System.IO.Path.GetDirectoryName(tomlPath);
         double cells, size;
@@ -341,7 +341,7 @@ class SiteMap
             }
             catch (Exception e) { s.Note = "imagem de altura nao lida: " + e.Message; }
         }
-        else s.Note = "site sem imagem de altura";
+        else s.Note = "site has no height image";
         return s;
     }
 
@@ -581,7 +581,7 @@ class Overlay : Form
         tray = new NotifyIcon();
         tray.Icon = SystemIcons.Application; tray.Text = "Dirt Town minimap"; tray.Visible = true;
         ContextMenuStrip menu = new ContextMenuStrip();
-        menu.Items.Add("Sair", null, delegate { Close(); });
+        menu.Items.Add("Quit", null, delegate { Close(); });
         tray.ContextMenuStrip = menu;
         ReadLog();
         tailing = true;
@@ -981,7 +981,7 @@ class Overlay : Form
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         if (site == null)
         {
-            using (Brush b = new SolidBrush(Ink)) g.DrawString("Dirt Town minimap\naguardando um site carregar", fSmall, b, 10, 10);
+            using (Brush b = new SolidBrush(Ink)) g.DrawString("Dirt Town minimap\nwaiting for a site to load", fSmall, b, 10, 10);
             Frame(g, w, h);
             return;
         }
@@ -1150,17 +1150,17 @@ class Overlay : Form
             bool stale = clock.ElapsedMilliseconds - posAt > 3000;
             using (Brush fill = new SolidBrush(stale ? Color.FromArgb(150, 150, 150) : Color.FromArgb(214, 40, 34)))
             using (Pen line = new Pen(Color.White, 2.2f)) { line.LineJoin = LineJoin.Round; g.FillPolygon(fill, tri); g.DrawPolygon(line, tri); }
-            if (bigView) Label(g, stale ? "voce (ultima posicao)" : "voce", p.X + 14, p.Y + 4, 9.5f, JobRed, false);
+            if (bigView) Label(g, stale ? "you (last position)" : "you", p.X + 14, p.Y + 4, 9.5f, JobRed, false);
         }
         else if (site.HasSpawn && bigView)
         {
             PointF p = S(site.SpawnX, site.SpawnZ, zoom, ox, oy);
             using (Pen sp = new Pen(JobRed, 2)) g.DrawEllipse(sp, p.X - 6, p.Y - 6, 12, 12);
-            Label(g, "inicio", p.X + 9, p.Y - 8, 9.5f, JobRed, false);
+            Label(g, "start", p.X + 9, p.Y - 8, 9.5f, JobRed, false);
         }
 
         if (bigView) DrawChrome(g, w, h, zoom, panel);
-        else if (!hasPos) Label(g, site.Name + "  (sem posicao)", 8, 6, 9.5f, Ink, false);
+        else if (!hasPos) Label(g, site.Name + "  (no position)", 8, 6, 9.5f, Ink, false);
         Frame(g, w, h);
     }
 
@@ -1173,8 +1173,8 @@ class Overlay : Form
         using (Pen inkPen = new Pen(Ink, 1.5f))
         {
             // title
-            string st = hasPos ? string.Format(CultureInfo.InvariantCulture, "x {0:0}   z {1:0}   altura {2:0.0} m   ({3})", px, pz, height, posMod)
-                               : "sem posicao ainda: sente em uma maquina de mod rastreado";
+            string st = hasPos ? string.Format(CultureInfo.InvariantCulture, "x {0:0}   z {1:0}   height {2:0.0} m   ({3})", px, pz, height, posMod)
+                               : "no position yet: sit in a tracked mod machine";
             if (site.Note.Length > 0) st += "   |   " + site.Note;
             float tw = Math.Max(g.MeasureString(site.Name, fBig).Width, g.MeasureString(st, fSmall).Width) + 24;
             g.FillRectangle(paper, 10, 10, tw, 50); g.DrawRectangle(inkPen, 10, 10, tw, 50);
@@ -1192,10 +1192,10 @@ class Overlay : Form
             g.DrawString(gstep.ToString("0") + " m", fSmall, ink, bx + 52, 22);
 
             // legend and help
-            string help = "arrastar: mover     roda ou + -: zoom     F ou duplo clique: seguir voce     botao direito: marcador     [ ]: zoom do minimapa     M ou Esc: fechar";
+            string help = "drag: pan     wheel or + -: zoom     F or double-click: follow you     right-click: waypoint     [ ]: minimap zoom     M or Esc: close";
             float lw = Math.Min(mapW - 20, Math.Max(560, g.MeasureString(help, fSmall).Width + 20));
             g.FillRectangle(paper, 10, h - 62, lw, 52); g.DrawRectangle(inkPen, 10, h - 62, lw, 52);
-            string[] names = { "estrada", "trilha", "agua", "mata", "grama", "rocha", "objetivo", "maquina" };
+            string[] names = { "road", "trail", "water", "woods", "grass", "rock", "job", "machine" };
             Color[] cols = { Color.FromArgb(252, 250, 244), Color.FromArgb(224, 202, 160), Color.FromArgb(100, 174, 232), Color.FromArgb(92, 152, 88),
                              Color.FromArgb(178, 206, 130), Color.FromArgb(208, 202, 186), Color.FromArgb(70, JobRed), Color.White };
             float lx = 20;
@@ -1214,8 +1214,8 @@ class Overlay : Form
             Rectangle pr = new Rectangle(w - PanelW, 0, PanelW, h);
             using (Brush solid = new SolidBrush(Paper)) g.FillRectangle(solid, pr);
             g.DrawLine(inkPen, pr.Left, 0, pr.Left, h);
-            g.DrawString("OBJETIVOS", fBig, ink, pr.Left + 14, 12);
-            g.DrawString("clique para localizar no mapa", fSmall, ink, pr.Left + 16, 38);
+            g.DrawString("JOBS", fBig, ink, pr.Left + 14, 12);
+            g.DrawString("click to find on the map", fSmall, ink, pr.Left + 16, 38);
             Region old = g.Clip;
             g.SetClip(new Rectangle(pr.Left + 1, 62, PanelW - 2, h - 64));
             float y = 66 - panelScroll, tw2 = PanelW - 32;
@@ -1232,7 +1232,7 @@ class Overlay : Form
                     SizeF bs = SizeF.Empty;
                     if (sel && m.Brief.Length > 0) { bs = g.MeasureString(m.Brief, fSmall, (int)tw2); rowH += bs.Height + 6; }
                     if (sel) g.FillRectangle(selBack, pr.Left + 6, top, PanelW - 12, rowH - 4);
-                    string pay = m.Pay > 0 ? "$ " + m.Pay.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '.') : "";
+                    string pay = m.Pay > 0 ? "$ " + m.Pay.ToString("#,0", CultureInfo.InvariantCulture) : "";
                     g.DrawString((allDone ? "\u2713 " : "") + m.Title + (m.Tracked ? "  \u2605" : ""), fBold, allDone ? green : red, pr.Left + 14, y + 2);
                     g.DrawString(pay, fBold, ink, pr.Right - 16 - g.MeasureString(pay, fBold).Width, y + 2);
                     y += 24;

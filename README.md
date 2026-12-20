@@ -1,155 +1,155 @@
 # Dirt Town Minimap
 
-Um minimapa para o jogo [Dirt Town](https://store.steampowered.com/app/5275590/) (Steam), no estilo do mapa do próprio jogo: fica no canto superior esquerdo da tela, segue você em tempo real e abre um mapa grande com os objetivos quando você aperta `M`.
+A minimap for the game [Dirt Town](https://store.steampowered.com/app/5275590/) (Steam), drawn in the style of the game's own map. It sits in the top-left corner of the screen, follows you in real time, and opens a large map with the site's jobs when you press `M`.
 
-![Mapa grande com a lista de objetivos](docs/mapa-grande.png)
+![Large map with the job list](docs/big-map.png)
 
-| Minimapa | Zoom em um objetivo |
+| Minimap | Zoomed in on a job |
 |---|---|
-| ![Minimapa](docs/minimapa.png) | ![Zoom](docs/zoom.png) |
+| ![Minimap](docs/minimap.png) | ![Zoom](docs/zoom.png) |
 
-*Imagens geradas com o site Tamarack Ridges, de MrNiceGuy, da Steam Workshop.*
+*Images made with the site Tamarack Ridges, by MrNiceGuy, from the Steam Workshop.*
 
-## O que ele faz
+## What it does
 
-- **Minimapa no canto superior esquerdo**, centrado em você, com seta indicando a direção.
-- **Mapa grande na tecla `M`**: arraste para mover, use a roda do mouse para dar zoom.
-- **Visual parecido com o do jogo**: grama, mata, água, encostas, curvas de nível, estradas e trilhas.
-- **Objetivos**: cada trabalho aparece como um retângulo vermelho com o nome. No mapa grande há uma lista com todos os contratos, as tarefas e o pagamento. Clicar em um contrato centraliza o mapa nele e mostra a descrição.
-- **Marcador**: clique com o botão direito no mapa grande para marcar um ponto. Ele aparece no minimapa com a distância até lá.
-- **Rastro**: uma linha laranja mostra por onde você passou nos últimos 15 segundos.
-- **Máquinas e placas** do site aparecem no mapa.
+- **Minimap in the top-left corner**, centered on you, with an arrow showing your heading.
+- **Large map on the `M` key**: drag to pan, use the mouse wheel to zoom.
+- **Looks like the in-game map**: grass, woods, water, slopes, contour lines, roads and trails.
+- **Jobs**: each job shows as a red rectangle with its name. The large map has a list of every contract, its tasks and its pay. Clicking a contract centers the map on it and shows its description.
+- **Waypoint**: right-click the large map to mark a spot. It shows on the minimap with the distance to it.
+- **Trail**: an orange line shows where you have been in the last 15 seconds.
+- **Machines and signs** of the site show on the map.
 
-## Antes de instalar: o que ele não faz
+## Before you install: what it does not do
 
-Leia isto primeiro, para não se frustrar.
+Read this first, so you are not disappointed.
 
-- **A sua posição só aparece quando você está sentado em uma máquina de mod da Steam Workshop.** A pé, na moto e nas máquinas originais do jogo, a seta fica parada no último lugar conhecido. É uma limitação do sistema de mods do jogo (veja "Como funciona").
-- **Só os sites da Workshop têm imagem.** Nos sites originais (Valley e Flower Hill) aparece apenas uma grade com o seu rastro.
-- **O terreno mostrado é o original do site.** A terra que você moveu não aparece.
-- **As máquinas aparecem onde nasceram**, não onde estão agora.
-- **Um objetivo só fica verde** se foi concluído na sessão de jogo atual.
-- **Não está na Steam Workshop** e não dá para publicar lá, porque é um programa separado do jogo.
-- **Só Windows**, e o jogo precisa estar em tela cheia sem bordas ou em janela.
+- **Your position only shows while you sit in a mod machine from the Steam Workshop.** On foot, on the dirt bike and in the game's stock machines, the arrow stays at the last known place. This is a limit of the game's mod system (see "How it works").
+- **Only Workshop sites have a picture.** On the stock sites (Valley and Flower Hill) you get a plain grid with your trail.
+- **The terrain shown is the site's original terrain.** Dirt you have moved does not show.
+- **Machines show where they spawned**, not where they are now.
+- **A job turns green** only if it was finished in the current game session.
+- **It is not on the Steam Workshop** and cannot be published there, because it is a separate program from the game.
+- **Windows only**, and the game must run in borderless fullscreen or in a window.
 
-## O que você precisa
+## What you need
 
-- Windows 10 ou 11
-- Dirt Town na Steam
-- [Python 3](https://www.python.org/downloads/) (só para instalar o rastreador)
-- Pelo menos um mod de veículo assinado na Steam Workshop
+- Windows 10 or 11
+- Dirt Town on Steam
+- [Python 3](https://www.python.org/downloads/) (only to install the tracker)
+- At least one vehicle mod subscribed on the Steam Workshop
 
-## Como instalar
+## How to install
 
-### 1. Baixe este repositório
+### 1. Download this repository
 
-Clique em **Code > Download ZIP** e extraia em uma pasta qualquer, ou use `git clone`.
+Click **Code > Download ZIP** and extract it to any folder, or use `git clone`.
 
-### 2. Gere o programa
+### 2. Build the program
 
-Dê dois cliques em `build.cmd`. Ele cria o `DirtTownMinimap.exe` usando o compilador que já vem com o Windows. Não precisa instalar nada.
+Double-click `build.cmd`. It creates `DirtTownMinimap.exe` with the compiler that ships with Windows. There is nothing to install.
 
-### 3. Instale o rastreador nos seus mods
+### 3. Install the tracker into your mods
 
-Com o jogo fechado, abra um terminal na pasta e rode:
+With the game closed, open a terminal in the folder and run:
 
 ```powershell
 python install_tracker.py
 ```
 
-Isso copia os seus mods de veículo da Workshop para a pasta `mods` do jogo e acrescenta algumas linhas em cada um, para a máquina informar a posição. Os mods originais da Workshop não são alterados.
+This copies your Workshop vehicle mods into the game's `mods` folder and adds a few lines to each one, so the machine reports its position. The original Workshop mods are not changed.
 
-### 4. Abra o minimapa e o jogo
+### 4. Start the minimap and the game
 
-Dê dois cliques em `DirtTownMinimap.exe` (ele fica na bandeja do Windows, perto do relógio) e abra o Dirt Town. Carregue um site da Workshop e sente em uma máquina de mod: a seta vermelha aparece em cerca de um segundo.
+Double-click `DirtTownMinimap.exe` (it sits in the Windows tray, near the clock) and start Dirt Town. Load a Workshop site and sit in a mod machine: the red arrow appears in about a second.
 
-## Como usar
+## How to use
 
-O minimapa só aparece enquanto o Dirt Town é a janela ativa.
+The minimap only shows while Dirt Town is the active window.
 
-| Tecla ou ação | O que faz |
+| Key or action | What it does |
 |---|---|
-| `M` | Abre e fecha o mapa grande |
-| `Esc` | Fecha o mapa grande |
-| Arrastar com o mouse | Move o mapa |
-| Roda do mouse, `+` e `-` | Zoom |
-| `F`, `Espaço` ou duplo clique | Volta a seguir você |
-| Botão direito | Coloca ou remove o marcador |
-| Clique em um objetivo da lista | Centraliza o mapa nele e mostra a descrição |
-| `[` e `]` | Zoom do minimapa |
-| `Delete` | Remove o marcador e a seleção |
-| `H` e `V` | Espelha o mapa, se ele aparecer invertido em algum site |
+| `M` | Opens and closes the large map |
+| `Esc` | Closes the large map |
+| Drag with the mouse | Pans the map |
+| Mouse wheel, `+` and `-` | Zoom |
+| `F`, `Space` or double-click | Follows you again |
+| Right-click | Sets or removes the waypoint |
+| Click a job in the list | Centers the map on it and shows its description |
+| `[` and `]` | Minimap zoom |
+| `Delete` | Removes the waypoint and the selection |
+| `H` and `V` | Mirrors the map, if it shows flipped on some site |
 
-Para sair, clique com o botão direito no ícone da bandeja e escolha **Sair**.
+To quit, right-click the tray icon and choose **Quit**.
 
-## Depois que um mod atualizar
+## After a mod updates
 
-As cópias com o rastreador não se atualizam sozinhas. Quando um mod receber atualização na Workshop, rode de novo:
+The tracked copies do not update on their own. When a mod gets an update on the Workshop, run this again:
 
 ```powershell
 python install_tracker.py
 ```
 
-Para rastrear só alguns mods, passe os ids deles (o `id` que está no `mod.toml`):
+To track only some mods, pass their ids (the `id` in `mod.toml`):
 
 ```powershell
 python install_tracker.py jk_k8 jk_k11_giant
 ```
 
-## Como desinstalar
+## How to uninstall
 
 ```powershell
 python install_tracker.py --remove
 ```
 
-Isso apaga as cópias com o rastreador, e o jogo volta a usar os mods da Workshop. Depois é só fechar o minimapa pela bandeja e apagar a pasta.
+This deletes the tracked copies, and the game goes back to the Workshop mods. Then quit the minimap from the tray and delete the folder.
 
-## Ajustes
+## Settings
 
-Ao fechar, o programa cria um arquivo `minimap.ini` ao lado do `.exe`. Você pode editar:
+When it closes, the program writes a `minimap.ini` file next to the `.exe`. You can edit:
 
-| Chave | O que é | Padrão |
+| Key | What it is | Default |
 |---|---|---|
-| `mini_size` | Tamanho do minimapa, em pixels | 320 |
-| `margin_x`, `margin_y` | Distância do canto da tela | 16 |
-| `mini_zoom` | Zoom do minimapa, em pixels por metro | 2 |
+| `mini_size` | Minimap size, in pixels | 320 |
+| `margin_x`, `margin_y` | Distance from the screen corner | 16 |
+| `mini_zoom` | Minimap zoom, in pixels per meter | 2 |
 
-## Problemas comuns
+## Common problems
 
-- **"sem posição" no minimapa:** você está a pé ou em uma máquina original do jogo, ou o jogo ainda não recarregou os mods. Reinicie o jogo depois de rodar o `install_tracker.py`.
-- **O minimapa não aparece:** confira se o ícone está na bandeja e se o jogo está em tela cheia sem bordas ou em janela.
-- **O mapa aparece em branco, só com grade:** o site é um dos originais do jogo, ou não tem imagem de altura que o programa consiga ler.
-- **Apertar `M` em uma caixa de texto do jogo abre o mapa:** é esperado nesta versão; aperte `M` de novo para fechar.
-- **Um mod parou de carregar:** olhe o arquivo `%APPDATA%\Dirt Town\dirttown.log` e procure por `mod: refused`. Se o problema for a cópia, rode `python install_tracker.py --remove`.
+- **"no position" on the minimap:** you are on foot or in a stock machine, or the game has not reloaded the mods yet. Restart the game after running `install_tracker.py`.
+- **The minimap does not show:** check that the icon is in the tray and that the game runs in borderless fullscreen or in a window.
+- **The map is blank, with only a grid:** the site is one of the stock ones, or it has no height image the program can read.
+- **Pressing `M` in a text box in the game opens the map:** expected in this version; press `M` again to close it.
+- **A mod stopped loading:** open `%APPDATA%\Dirt Town\dirttown.log` and look for `mod: refused`. If the copy is the problem, run `python install_tracker.py --remove`.
 
-## Como funciona
+## How it works
 
-O sistema oficial de mods do Dirt Town só permite criar veículos. Os scripts desses veículos não conseguem desenhar nada na tela, mas conseguem ler a própria posição e escrever uma linha no log do jogo. O projeto junta essas duas coisas:
+Dirt Town's official mod system only lets you add vehicles. Their scripts cannot draw anything on screen, but they can read their own position and write a line to the game's log. This project joins the two:
 
-1. **O rastreador** (`install_tracker.py`) acrescenta um trecho ao script de cada máquina de mod. Enquanto alguém está sentado nela, a máquina escreve a posição no log cerca de 7 vezes por segundo.
-2. **O overlay** (`DirtTownMinimap.exe`) é um programa separado que fica por cima do jogo. Ele acompanha o log, descobre qual site foi carregado e lê as posições.
-3. **O mapa** é desenhado a partir dos arquivos do próprio site: a imagem de altura, as árvores, a água, as estradas, os trabalhos, as máquinas e as placas.
+1. **The tracker** (`install_tracker.py`) adds a snippet to each mod machine's script. While someone sits in it, the machine writes its position to the log about 7 times a second.
+2. **The overlay** (`DirtTownMinimap.exe`) is a separate program that sits on top of the game. It follows the log, finds out which site was loaded and reads the positions.
+3. **The map** is drawn from the site's own files: the height image, trees, water, roads, jobs, machines and signs.
 
-O programa não altera o jogo nem lê a memória dele. Ele só lê o log e os arquivos dos sites.
+The program does not change the game and does not read its memory. It only reads the log and the site files.
 
-## Para quem quer mexer no código
+## For people who want to change the code
 
-| Arquivo | O que é |
+| File | What it is |
 |---|---|
-| `Minimap.cs` | O overlay inteiro, em C# 5 com WinForms, sem dependências |
-| `install_tracker.py` | Instala e remove o rastreador nos mods |
-| `build.cmd` | Compila o overlay |
-| `test/*.log` | Logs de exemplo com posição simulada |
+| `Minimap.cs` | The whole overlay, in C# 5 with WinForms, no dependencies |
+| `install_tracker.py` | Installs and removes the tracker in the mods |
+| `build.cmd` | Builds the overlay |
+| `test/*.log` | Sample logs with a simulated position |
 
-Para gerar imagens de teste sem abrir o jogo (precisa ter o site correspondente baixado):
+To make test images without starting the game (you need the matching site downloaded):
 
 ```powershell
-.\DirtTownMinimap.exe --log test\tamarack.log --shot test\saida --pick 0
+.\DirtTownMinimap.exe --log test\tamarack.log --shot test\out --pick 0
 ```
 
-## Avisos
+## Notes
 
-- Projeto de fã, sem ligação com os desenvolvedores do Dirt Town.
-- Os mods de veículo continuam sendo dos seus autores. O rastreador só cria cópias no seu computador; não redistribua essas cópias.
-- O jogo usa os mods do anfitrião em partidas online, então o rastreador pode não funcionar no multiplayer.
-- Atualizações do jogo podem mudar o formato dos sites ou do log e quebrar o minimapa.
+- Fan project, not affiliated with the developers of Dirt Town.
+- The vehicle mods still belong to their authors. The tracker only makes copies on your computer; do not redistribute those copies.
+- The game uses the host's mods in online games, so the tracker may not work in multiplayer.
+- Game updates can change the site or log format and break the minimap.

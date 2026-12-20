@@ -1,9 +1,9 @@
-# gerados localmente
+# built locally
 *.exe
 minimap.ini
 minimap_stats.txt
 
-# experimentos e saidas de teste
+# experiments and test output
 tools/
 test/*.png
 test/*.txt
