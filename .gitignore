@@ -1,0 +1,10 @@
+# gerados localmente
+*.exe
+minimap.ini
+minimap_stats.txt
+
+# experimentos e saidas de teste
+tools/
+test/*.png
+test/*.txt
+__pycache__/
