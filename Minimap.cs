@@ -475,6 +475,158 @@ class SiteMap
     }
 }
 
+// Reads the player's position from the running game, read-only. The game keeps one record per walker
+// (the figure on foot) and per seat in use; each is found by two code addresses it starts with, which
+// belong to one game build (0.2.0). When they are not found the overlay falls back to the log.
+class MemTrack
+{
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, IntPtr size, out IntPtr read);
+    [DllImport("kernel32.dll")] static extern IntPtr VirtualQueryEx(IntPtr h, IntPtr addr, out MBI mbi, IntPtr len);
+    [StructLayout(LayoutKind.Sequential)]
+    struct MBI { public IntPtr Base, AllocBase; public uint AllocProtect; public IntPtr Size; public uint State, Protect, Type; }
+
+    const long SigA = 0xECFD50, SigB = 0xED9200;   // the two code addresses a record starts with, from the game's base
+    const int WalkerAt = 992, SeatAt = 384;         // where a record keeps the walker's and the seated machine's position
+
+    class Rec
+    {
+        public long Addr; public double Wx, Wy, Wz, Sx, Sy, Sz;
+        public double RefWx, RefWz, RefSx, RefSz, WalkSpeed, SeatSpeed; public long WalkMovedAt = -100000;
+    }
+
+    Process proc; IntPtr h = IntPtr.Zero; long modBase;
+    List<Rec> recs = new List<Rec>(); long scanAt = -100000, refAt;
+    Rec me, seat; readonly byte[] b24 = new byte[24];
+    public bool Attached { get { return h != IntPtr.Zero && recs.Count > 0; } }
+
+    void Detach() { if (h != IntPtr.Zero) CloseHandle(h); h = IntPtr.Zero; proc = null; recs.Clear(); me = null; seat = null; }
+
+    bool Attach()
+    {
+        Process[] ps = Process.GetProcessesByName("dirttown");
+        if (ps.Length == 0) return false;
+        proc = ps[0];
+        try { modBase = (long)proc.MainModule.BaseAddress; } catch { proc = null; return false; }
+        h = OpenProcess(0x0410, false, proc.Id);
+        return h != IntPtr.Zero;
+    }
+
+    void Scan()
+    {
+        long a = modBase + SigA, b = modBase + SigB;
+        List<long> found = new List<long>();
+        byte[] buf = new byte[8 << 20];
+        long addr = 0x10000, max = 0x7FFFFFFF0000; MBI m; int mbiSize = Marshal.SizeOf(typeof(MBI));
+        while (addr < max && VirtualQueryEx(h, (IntPtr)addr, out m, (IntPtr)mbiSize) != IntPtr.Zero)
+        {
+            long size = (long)m.Size, bs = (long)m.Base;
+            if (m.State == 0x1000 && m.Protect == 0x04 && m.Type == 0x20000)
+                for (long off = 0; off < size; off += buf.Length - 16)
+                {
+                    int want = (int)Math.Min(buf.Length, size - off); IntPtr got;
+                    if (!ReadProcessMemory(h, (IntPtr)(bs + off), buf, (IntPtr)want, out got)) continue;
+                    int n = (int)got - 15;
+                    for (int i = 0; i < n; i += 8)
+                        if (BitConverter.ToInt64(buf, i) == a && BitConverter.ToInt64(buf, i + 8) == b && found.Count < 512) found.Add(bs + off + i);
+                }
+            addr = bs + size;
+        }
+        List<Rec> next = new List<Rec>();
+        foreach (long f in found)
+        {
+            Rec r = recs.Find(delegate(Rec o) { return o.Addr == f; });
+            if (r == null) { r = new Rec(); r.Addr = f; Read(r); r.RefWx = r.Wx; r.RefWz = r.Wz; r.RefSx = r.Sx; r.RefSz = r.Sz; }
+            next.Add(r);
+        }
+        recs = next;
+        if (me != null && !recs.Contains(me)) me = null;
+        if (seat != null && !recs.Contains(seat)) seat = null;
+    }
+
+    bool Vec(long addr, out double x, out double y, out double z)
+    {
+        IntPtr got; x = y = z = 0;
+        if (!ReadProcessMemory(h, (IntPtr)addr, b24, (IntPtr)24, out got) || (int)got != 24) return false;
+        x = BitConverter.ToDouble(b24, 0); y = BitConverter.ToDouble(b24, 8); z = BitConverter.ToDouble(b24, 16);
+        return true;
+    }
+
+    bool Read(Rec r) { return Vec(r.Addr + WalkerAt, out r.Wx, out r.Wy, out r.Wz) && Vec(r.Addr + SeatAt, out r.Sx, out r.Sy, out r.Sz); }
+
+    static bool Real(double x, double y, double z)
+    {
+        if (double.IsNaN(x) || double.IsNaN(y) || double.IsNaN(z)) return false;
+        if (Math.Abs(x) > 20000 || Math.Abs(z) > 20000 || Math.Abs(y) > 5000) return false;
+        return Math.Abs(x) + Math.Abs(z) > 1.5;   // unused records sit at the origin
+    }
+
+    public bool Step(long now, out double x, out double y, out double z, out string src)
+    {
+        x = y = z = 0; src = null;
+        if (h == IntPtr.Zero) { if (!Attach()) return false; scanAt = -100000; }
+        try { if (proc.HasExited) { Detach(); return false; } } catch { Detach(); return false; }
+        if (now - scanAt > (recs.Count == 0 || me == null ? 8000 : 30000)) { scanAt = now; Scan(); }
+        if (recs.Count == 0) return false;
+
+        bool slow = now - refAt >= 400; double dt = (now - refAt) / 1000.0;
+        foreach (Rec r in recs)
+        {
+            if (!Read(r)) { r.Wx = r.Wz = r.Sx = r.Sz = 0; continue; }
+            if (slow)
+            {
+                r.WalkSpeed = Math.Sqrt((r.Wx - r.RefWx) * (r.Wx - r.RefWx) + (r.Wz - r.RefWz) * (r.Wz - r.RefWz)) / dt;
+                r.SeatSpeed = Math.Sqrt((r.Sx - r.RefSx) * (r.Sx - r.RefSx) + (r.Sz - r.RefSz) * (r.Sz - r.RefSz)) / dt;
+                r.RefWx = r.Wx; r.RefWz = r.Wz; r.RefSx = r.Sx; r.RefSz = r.Sz;
+                if (r.WalkSpeed > 0.3 && r.WalkSpeed < 200) r.WalkMovedAt = now;
+            }
+        }
+        if (slow) refAt = now;
+
+        // the player's walker: a real position that no other walker shares (unused ones all stand on the start),
+        // and among those the one that moved last
+        if (slow || me == null)
+        {
+            Rec best = null;
+            foreach (Rec r in recs)
+            {
+                if (!Real(r.Wx, r.Wy, r.Wz)) continue;
+                bool shared = false;
+                foreach (Rec o in recs) if (o != r && Math.Abs(o.Wx - r.Wx) < 0.01 && Math.Abs(o.Wz - r.Wz) < 0.01) { shared = true; break; }
+                if (shared) continue;
+                if (best == null || r.WalkMovedAt > best.WalkMovedAt) best = r;
+            }
+            if (best != null && (me == null || !Real(me.Wx, me.Wy, me.Wz) || best.WalkMovedAt > me.WalkMovedAt + 1500)) me = best;
+        }
+        if (me == null)
+        {
+            // nobody has left the start yet: the start is where the player stands
+            foreach (Rec r in recs) if (Real(r.Wx, r.Wy, r.Wz)) { x = r.Wx; y = r.Wy; z = r.Wz; src = "on foot"; return true; }
+            return false;
+        }
+
+        // seated: the walker stays where it boarded, and the machine's own record starts to move near it
+        if (slow)
+        {
+            if (me.WalkSpeed > 0.3) seat = null;
+            else if (seat == null || !Real(seat.Sx, seat.Sy, seat.Sz))
+            {
+                seat = null; double bestD = 30;
+                foreach (Rec r in recs)
+                {
+                    if (!Real(r.Sx, r.Sy, r.Sz) || r.SeatSpeed < 0.5 || r.SeatSpeed > 200) continue;
+                    double d = Math.Sqrt((r.Sx - me.Wx) * (r.Sx - me.Wx) + (r.Sz - me.Wz) * (r.Sz - me.Wz));
+                    if (d < bestD) { bestD = d; seat = r; }
+                }
+            }
+        }
+        if (seat != null) { x = seat.Sx; y = seat.Sy; z = seat.Sz; src = "in a machine"; return true; }
+        x = me.Wx; y = me.Wy; z = me.Wz; src = "on foot";
+        return true;
+    }
+}
+
 class Overlay : Form
 {
     // ---- Win32 ----
@@ -516,6 +668,7 @@ class Overlay : Form
     // ---- map state ----
     SiteMap site;
     bool flipX, flipZ;
+    long memAt = -100000, logHeadAt = -100000, logPosAt = -100000; double headRefX, headRefZ; Thread memThread;
     bool hasPos; double tx, tz, velX, velZ, px, pz, height, hx, hz = -1; string posMod = "";
     volatile bool tailing; Thread tailThread; long statLate, statAt; int statPos, statTicks, statPaints;
     readonly Stopwatch clock = Stopwatch.StartNew(); long posAt = -100000;
@@ -586,6 +739,7 @@ class Overlay : Form
         ReadLog();
         tailing = true;
         tailThread = new Thread(TailLoop); tailThread.IsBackground = true; tailThread.Start();
+        memThread = new Thread(MemLoop); memThread.IsBackground = true; memThread.Start();
         timer.Start();
     }
 
@@ -657,6 +811,37 @@ class Overlay : Form
         foreach (string raw in lines) OnLine(raw.TrimEnd('\r'), stamp);
     }
 
+    // the player's position read straight from the game (on foot and in any machine), about 20 times a second
+    void MemLoop()
+    {
+        MemTrack mt = new MemTrack();
+        while (tailing)
+        {
+            long now = clock.ElapsedMilliseconds;
+            double x = 0, y = 0, z = 0; string src = null; bool ok = false;
+            try { ok = mt.Step(now, out x, out y, out z, out src); } catch { }
+            if (ok)
+            {
+                double fx = x, fy = y, fz = z; string fs = src; long at = now;
+                try { BeginInvoke((MethodInvoker)delegate { FromMemory(fx, fy, fz, fs, at); }); } catch { }
+            }
+            Thread.Sleep(mt.Attached ? 50 : 1000);
+        }
+    }
+
+    void FromMemory(double x, double y, double z, string src, long now)
+    {
+        memAt = now;
+        // a tracked machine that is reporting has the player in its seat, and its own reading is exact
+        if (site == null || now - logPosAt < 600) return;
+        // heading from the direction of travel, unless a tracked machine has just reported its own
+        double dx = x - headRefX, dz = z - headRefZ, d = Math.Sqrt(dx * dx + dz * dz);
+        if (d > 30) { headRefX = x; headRefZ = z; }
+        else if (d > 0.6) { if (now - logHeadAt > 600) { hx = dx / d; hz = dz / d; } headRefX = x; headRefZ = z; }
+        SetPos(x, y, z, src, now);
+        dirty = true;
+    }
+
     // the log is followed on its own thread, so a busy window never delays a position
     void TailLoop()
     {
@@ -680,13 +865,19 @@ class Overlay : Form
         {
             Match m = rePos.Match(line);
             if (!m.Success) return;
-            posMod = m.Groups[1].Value;
-            double since = (now - posAt) / 1000.0;
-            double nx = Num.P(m.Groups[2].Value), nz = Num.P(m.Groups[4].Value);
-            height = Num.P(m.Groups[3].Value);
             double fx = Num.P(m.Groups[5].Value), fz = Num.P(m.Groups[6].Value);
-            if (fx * fx + fz * fz > 0.01) { hx = fx; hz = fz; }
-            // speed between the last two readings, used to run ahead of the log until the next one
+            if (fx * fx + fz * fz > 0.01) { hx = fx; hz = fz; logHeadAt = now; }
+            logPosAt = now;
+            SetPos(Num.P(m.Groups[2].Value), Num.P(m.Groups[3].Value), Num.P(m.Groups[4].Value), m.Groups[1].Value, now);
+        }
+        else OnLine2(line, now, c);
+    }
+
+    void SetPos(double nx, double ny, double nz, string src, long now)
+    {
+            posMod = src; height = ny;
+            double since = (now - posAt) / 1000.0;
+            // speed between the last two readings, used to run ahead until the next one
             bool jump = !hasPos || since > 1.5 || since < 0.02 || Math.Abs(nx - tx) + Math.Abs(nz - tz) > 25;
             if (jump) { velX = 0; velZ = 0; if (!hasPos || since > 1.5) { px = nx; pz = nz; } }
             else { velX = (nx - tx) / since; velZ = (nz - tz) / since; }
@@ -696,8 +887,11 @@ class Overlay : Form
             {
                 trail.Add(new PointF((float)tx, (float)tz)); trailAt.Add(now);
             }
-        }
-        else if (site != null && c == 's' && line.StartsWith("spawn: "))
+    }
+
+    void OnLine2(string line, long now, char c)
+    {
+        if (site != null && c == 's' && line.StartsWith("spawn: "))
         {
             Match m = reSpawn.Match(line);
             if (m.Success) { site.AddMachine(m.Groups[1].Value, Num.P(m.Groups[2].Value), Num.P(m.Groups[3].Value), Num.P(m.Groups[4].Value)); dirty = true; }
@@ -853,8 +1047,8 @@ class Overlay : Form
         {
             double sec = (clock.ElapsedMilliseconds - statAt) / 1000.0;
             try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "minimap_stats.txt"), string.Format(CultureInfo.InvariantCulture,
-                "per second: {0:0} ticks, {1:0} paints, {2:0.0} positions; worst delay from log to window {3} ms; visible {4}\r\n",
-                statTicks / sec, statPaints / sec, statPos / sec, statLate, Opacity > 0)); } catch { }
+                "per second: {0:0} ticks, {1:0} paints, {2:0.0} positions; worst delay from log to window {3} ms; visible {4}; source {5}; x {6:0.0} z {7:0.0}\r\n",
+                statTicks / sec, statPaints / sec, statPos / sec, statLate, Opacity > 0, posMod, tx, tz)); } catch { }
             statAt = clock.ElapsedMilliseconds; statTicks = 0; statPaints = 0; statPos = 0; statLate = 0;
         }
         if (tick % 8 == 0)

@@ -24,7 +24,8 @@ A minimap for the game [Dirt Town](https://store.steampowered.com/app/5275590/) 
 
 Read this first, so you are not disappointed.
 
-- **Your position only shows while you sit in a mod machine from the Steam Workshop.** On foot, on the dirt bike and in the game's stock machines, the arrow stays at the last known place. This is a limit of the game's mod system (see "How it works").
+- **Position on foot depends on the game version.** It is read from the game's memory and was made for game version 0.2.0. After a game update it may stop working until the program is updated; the tracker for Workshop machines keeps working.
+- **The game's stock machines are not confirmed yet.** The program tries to follow the machine you drive, but this has only been tested on foot and in tracked Workshop machines.
 - **Only Workshop sites have a picture.** On the stock sites (Valley and Flower Hill) you get a plain grid with your trail.
 - **The terrain shown is the site's original terrain.** Dirt you have moved does not show.
 - **Machines show where they spawned**, not where they are now.
@@ -36,8 +37,7 @@ Read this first, so you are not disappointed.
 
 - Windows 10 or 11
 - Dirt Town on Steam
-- [Python 3](https://www.python.org/downloads/) (only to install the tracker)
-- At least one vehicle mod subscribed on the Steam Workshop
+- [Python 3](https://www.python.org/downloads/) (only to install the tracker, which is optional)
 
 ## How to install
 
@@ -49,9 +49,9 @@ Click **Code > Download ZIP** and extract it to any folder, or use `git clone`.
 
 Double-click `build.cmd`. It creates `DirtTownMinimap.exe` with the compiler that ships with Windows. There is nothing to install.
 
-### 3. Install the tracker into your mods
+### 3. Optional: install the tracker into your mods
 
-With the game closed, open a terminal in the folder and run:
+The tracker gives an exact position and heading while you drive a Workshop vehicle mod, and it keeps working after game updates. With the game closed, open a terminal in the folder and run:
 
 ```powershell
 python install_tracker.py
@@ -61,7 +61,7 @@ This copies your Workshop vehicle mods into the game's `mods` folder and adds a 
 
 ### 4. Start the minimap and the game
 
-Double-click `DirtTownMinimap.exe` (it sits in the Windows tray, near the clock) and start Dirt Town. Load a Workshop site and sit in a mod machine: the red arrow appears in about a second.
+Double-click `DirtTownMinimap.exe` (it sits in the Windows tray, near the clock) and start Dirt Town. Load a Workshop site: the red arrow appears a few seconds after you start moving.
 
 ## How to use
 
@@ -116,7 +116,7 @@ When it closes, the program writes a `minimap.ini` file next to the `.exe`. You 
 
 ## Common problems
 
-- **"no position" on the minimap:** you are on foot or in a stock machine, or the game has not reloaded the mods yet. Restart the game after running `install_tracker.py`.
+- **"no position" on the minimap:** walk a few steps, and give it up to ten seconds after the site loads. If it never shows, the game was probably updated: install the tracker and use a Workshop machine.
 - **The minimap does not show:** check that the icon is in the tray and that the game runs in borderless fullscreen or in a window.
 - **The map is blank, with only a grid:** the site is one of the stock ones, or it has no height image the program can read.
 - **Pressing `M` in a text box in the game opens the map:** expected in this version; press `M` again to close it.
@@ -124,13 +124,14 @@ When it closes, the program writes a `minimap.ini` file next to the `.exe`. You 
 
 ## How it works
 
-Dirt Town's official mod system only lets you add vehicles. Their scripts cannot draw anything on screen, but they can read their own position and write a line to the game's log. This project joins the two:
+Dirt Town's official mod system only lets you add vehicles, and their scripts cannot draw anything on screen. So the map is a separate program, and it learns where you are in two ways:
 
 1. **The tracker** (`install_tracker.py`) adds a snippet to each mod machine's script. While someone sits in it, the machine writes its position to the log about 7 times a second.
-2. **The overlay** (`DirtTownMinimap.exe`) is a separate program that sits on top of the game. It follows the log, finds out which site was loaded and reads the positions.
-3. **The map** is drawn from the site's own files: the height image, trees, water, roads, jobs, machines and signs.
+2. **Memory reading.** The overlay reads the position of your figure on foot straight from the running game, about 20 times a second. It only reads; it never writes to the game.
+3. **The overlay** (`DirtTownMinimap.exe`) sits on top of the game. It follows the log to find out which site was loaded and to read the tracker's positions.
+4. **The map** is drawn from the site's own files: the height image, trees, water, roads, jobs, machines and signs.
 
-The program does not change the game and does not read its memory. It only reads the log and the site files.
+The program does not change the game or its files. It reads the log, the site files and, for your position, the game's memory.
 
 ## For people who want to change the code
 
@@ -151,5 +152,6 @@ To make test images without starting the game (you need the matching site downlo
 
 - Fan project, not affiliated with the developers of Dirt Town.
 - The vehicle mods still belong to their authors. The tracker only makes copies on your computer; do not redistribute those copies.
-- The game uses the host's mods in online games, so the tracker may not work in multiplayer.
+- The game uses the host's mods in online games, so the tracker may not work in multiplayer. Position on foot was only tested in single player.
+- Reading another program's memory is something anti-cheat systems can object to. Dirt Town showed no problem with it in testing, but use it at your own risk.
 - Game updates can change the site or log format and break the minimap.
