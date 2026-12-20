@@ -596,6 +596,92 @@ class MemTrack
         return ok ? null : "the game refused the write";
     }
 
+    // ---- filling a truck bed (optional, writes to the game) ----
+    // The game's world record holds the list of materials at +0x31D8 (368 bytes each, name first) and the list
+    // of containers at +0x16000 (832 bytes each: position at +0x60, cells at +0x128, 32 bytes a cell with four
+    // layers: material ids in the bytes at +12, heights in metres in the floats at +16). Build 0.2.0.
+    long world;
+    readonly byte[] b8 = new byte[8];
+    long Q(long addr) { IntPtr got; return ReadProcessMemory(h, (IntPtr)addr, b8, (IntPtr)8, out got) && (int)got == 8 ? BitConverter.ToInt64(b8, 0) : 0; }
+    static bool Ptr(long v) { return v > 0x10000 && v < 0x7FFFFFFF0000; }
+    bool MaterialsAt(long a, long b) { long n = b - a; return Ptr(a) && n > 0 && n % 0x170 == 0 && n / 0x170 <= 64; }
+    bool WorldOk(long w)
+    {
+        if (w == 0) return false;
+        long a = Q(w + 0x31D8), b = Q(w + 0x31E0), c = Q(w + 0x16000), d = Q(w + 0x16008);
+        return MaterialsAt(a, b) && Q(a) == a + 0x10 && Ptr(c) && d >= c && (d - c) % 0x340 == 0 && (d - c) / 0x340 <= 4096;
+    }
+    long FindWorld()
+    {
+        byte[] buf = new byte[8 << 20];
+        long addr = 0x10000, max = 0x7FFFFFFF0000; MBI m; int mbiSize = Marshal.SizeOf(typeof(MBI));
+        while (addr < max && VirtualQueryEx(h, (IntPtr)addr, out m, (IntPtr)mbiSize) != IntPtr.Zero)
+        {
+            long size = (long)m.Size, bs = (long)m.Base;
+            if (m.State == 0x1000 && m.Protect == 0x04 && m.Type == 0x20000)
+                for (long off = 0; off < size; off += buf.Length - 16)
+                {
+                    int want = (int)Math.Min(buf.Length, size - off); IntPtr got;
+                    if (!ReadProcessMemory(h, (IntPtr)(bs + off), buf, (IntPtr)want, out got)) continue;
+                    int n = (int)got - 15;
+                    for (int i = 0; i < n; i += 8)
+                    {
+                        long a = BitConverter.ToInt64(buf, i);
+                        if (a < 0x10000 || a > 0x7FFFFFFF0000) continue;
+                        long b = BitConverter.ToInt64(buf, i + 8), d = b - a;
+                        if (d <= 0 || d > 64 * 0x170 || d % 0x170 != 0) continue;
+                        long w = bs + off + i - 0x31D8;
+                        if (WorldOk(w)) return w;
+                    }
+                }
+            addr = bs + size;
+        }
+        return 0;
+    }
+
+    // Fills the bed nearest to (x, z) with one material. Returns what happened, in words.
+    public string Fill(double x, double z, string material, double height)
+    {
+        if (h == IntPtr.Zero || proc == null) return "game not found";
+        if (!WorldOk(world)) world = FindWorld();
+        if (world == 0) return "could not find the game's containers (other game version?)";
+        long ma = Q(world + 0x31D8), mb = Q(world + 0x31E0); int mat = -1; byte[] nb = new byte[32]; IntPtr got;
+        for (int i = 0; i < (mb - ma) / 0x170 && i < 32; i++)
+        {
+            long sp = Q(ma + i * 0x170), sl = Q(ma + i * 0x170 + 8);
+            if (sl <= 0 || sl > 31 || !ReadProcessMemory(h, (IntPtr)sp, nb, (IntPtr)sl, out got)) continue;
+            if (System.Text.Encoding.ASCII.GetString(nb, 0, (int)sl) == material) { mat = i; break; }
+        }
+        if (mat < 0) return "this site has no material called " + material;
+        long ca = Q(world + 0x16000), cb = Q(world + 0x16008), best = 0; double bestD = 15;
+        for (long c = ca; c < cb; c += 0x340)
+        {
+            double cx, cy, cz;
+            if (!Vec(c + 0x60, out cx, out cy, out cz)) continue;
+            long ce = Q(c + 0x130) - Q(c + 0x128);
+            if (ce <= 0 || ce > 32 * 100000) continue;
+            double d = Math.Sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z));
+            if (d < bestD) { bestD = d; best = c; }
+        }
+        if (best == 0) return "no truck bed within 15 m";
+        long cells = Q(best + 0x128); int count = (int)((Q(best + 0x130) - cells) / 32);
+        byte[] data = new byte[count * 32];
+        if (!ReadProcessMemory(h, (IntPtr)cells, data, (IntPtr)data.Length, out got) || (int)got != data.Length) return "could not read the bed";
+        IntPtr hw = OpenProcess(0x0028, false, proc.Id);
+        if (hw == IntPtr.Zero) return "the game refused the write";
+        byte[] cell = new byte[20]; bool ok = true;
+        for (int k = 0; k < count; k++)
+        {
+            // keep the flag bits of each id byte, set the first layer, clear the other three
+            for (int j = 0; j < 4; j++) cell[j] = (byte)((data[k * 32 + 12 + j] & 0xE0) | (j == 0 ? mat : 0));
+            Buffer.BlockCopy(BitConverter.GetBytes((float)height), 0, cell, 4, 4);
+            Array.Clear(cell, 8, 12);
+            ok &= WriteProcessMemory(hw, (IntPtr)(cells + k * 32 + 12), cell, (IntPtr)20, out got);
+        }
+        CloseHandle(hw);
+        return ok ? "bed filled with " + material : "the game refused the write";
+    }
+
     bool Vec(long addr, out double x, out double y, out double z)
     {
         IntPtr got; x = y = z = 0;
@@ -720,7 +806,8 @@ class Overlay : Form
 
     // ---- map state ----
     SiteMap site;
-    bool flipX, flipZ, showRes = true, teleport; string tpMsg = ""; long tpMsgAt = -100000;
+    bool flipX, flipZ, showRes = true, teleport, fill, filling; string fillMaterial = "gravel"; double fillHeight = 1.2;
+ string tpMsg = ""; long tpMsgAt = -100000;
     long memAt = -100000, logHeadAt = -100000, logPosAt = -100000; bool hasMem, memSeated; long memMovedAt = -100000; double memX, memZ;
     readonly Dictionary<string, double[]> modLast = new Dictionary<string, double[]>(); // per tracked mod: x, z, when it last moved
     double headRefX, headRefZ; Thread memThread;
@@ -820,6 +907,9 @@ class Overlay : Form
         if (ini.TryGetValue("mini_size", out v) && int.TryParse(v, out n)) miniSize = Math.Max(120, n);
         if (ini.TryGetValue("margin_x", out v) && int.TryParse(v, out n)) marginX = n;
         if (ini.TryGetValue("margin_y", out v) && int.TryParse(v, out n)) marginY = n;
+        if (ini.TryGetValue("fill", out v)) fill = v == "on" || v == "1" || v == "true";
+        if (ini.TryGetValue("fill_material", out v) && v.Length > 0) fillMaterial = v;
+        if (ini.TryGetValue("fill_height", out v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) fillHeight = Math.Max(0, Math.Min(3, d));
         if (ini.TryGetValue("teleport", out v)) teleport = v == "on" || v == "1" || v == "true";
         if (ini.TryGetValue("mini_zoom", out v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) miniZoom = d;
     }
@@ -1190,6 +1280,19 @@ class Overlay : Form
             case Keys.F: case Keys.Space: follow = true; break;
             case Keys.H: Flip(true); break;
             case Keys.R: showRes = !showRes; break;
+            case Keys.G:
+                if (fill && hasPos && !filling)
+                {
+                    // the first use searches the game's memory, which takes a few seconds: not on the window's thread
+                    filling = true; tpMsg = "filling the bed..."; tpMsgAt = clock.ElapsedMilliseconds; dirty = true;
+                    double fx = px, fz = pz;
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        string r; try { r = mem.Fill(fx, fz, fillMaterial, fillHeight); } catch (Exception ex) { r = "fill failed: " + ex.Message; }
+                        tpMsg = r; tpMsgAt = clock.ElapsedMilliseconds; filling = false; dirty = true;
+                    });
+                }
+                break;
             case Keys.V: Flip(false); break;
             case Keys.C: trail.Clear(); trailAt.Clear(); break;
             case Keys.Delete: hasWp = false; selected = null; break;
@@ -1503,7 +1606,7 @@ class Overlay : Form
             g.DrawString(gstep.ToString("0") + " m", fSmall, ink, bx + 52, 22);
 
             // legend and help
-            string help = "drag: pan     wheel or + -: zoom     F or double-click: follow you     right-click: waypoint     [ ]: minimap zoom     R: resources on/off     M or Esc: close" + (teleport ? "     Ctrl+click: teleport (on foot)" : "");
+            string help = "drag: pan     wheel or + -: zoom     F or double-click: follow you     right-click: waypoint     [ ]: minimap zoom     R: resources on/off     M or Esc: close" + (teleport ? "     Ctrl+click: teleport (on foot)" : "") + (fill ? "     G: fill the bed with " + fillMaterial : "");
             float lw = Math.Min(mapW - 20, Math.Max(560, g.MeasureString(help, fSmall).Width + 20));
             g.FillRectangle(paper, 10, h - 62, lw, 52); g.DrawRectangle(inkPen, 10, h - 62, lw, 52);
             string[] names = { "road", "trail", "water", "woods", "grass", "rock", "job", "machine", "gravel", "sand", "road mix", "ore" };
