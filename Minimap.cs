@@ -684,7 +684,9 @@ class Overlay : Form
     // ---- map state ----
     SiteMap site;
     bool flipX, flipZ, showRes = true;
-    long memAt = -100000, logHeadAt = -100000, logPosAt = -100000; double headRefX, headRefZ; Thread memThread;
+    long memAt = -100000, logHeadAt = -100000, logPosAt = -100000; bool hasMem, memSeated; long memMovedAt = -100000; double memX, memZ;
+    readonly Dictionary<string, double[]> modLast = new Dictionary<string, double[]>(); // per tracked mod: x, z, when it last moved
+    double headRefX, headRefZ; Thread memThread;
     bool hasPos; double tx, tz, velX, velZ, px, pz, height, hx, hz = -1; string posMod = "";
     volatile bool tailing; Thread tailThread; long statLate, statAt; int statPos, statTicks, statPaints;
     readonly Stopwatch clock = Stopwatch.StartNew(); long posAt = -100000;
@@ -847,9 +849,12 @@ class Overlay : Form
 
     void FromMemory(double x, double y, double z, string src, long now)
     {
-        memAt = now;
-        // a tracked machine that is reporting has the player in its seat, and its own reading is exact
-        if (site == null || now - logPosAt < 600) return;
+        if (!hasMem || Math.Abs(x - memX) + Math.Abs(z - memZ) > 0.03) memMovedAt = now;
+        memAt = now; hasMem = true; memX = x; memZ = z; memSeated = src == "in a machine";
+        if (site == null) return;
+        // a tracked machine that reported a moment ago is being driven: its own reading is the exact one,
+        // unless the player's reading is moving somewhere else
+        if (now - logPosAt < 700 && (now - memMovedAt > 1200 || Math.Abs(x - tx) + Math.Abs(z - tz) < 15)) return;
         // heading from the direction of travel, unless a tracked machine has just reported its own
         double dx = x - headRefX, dz = z - headRefZ, d = Math.Sqrt(dx * dx + dz * dz);
         if (d > 30) { headRefX = x; headRefZ = z; }
@@ -881,10 +886,31 @@ class Overlay : Form
         {
             Match m = rePos.Match(line);
             if (!m.Success) return;
+            // Several machines can report at once: some mods cannot tell whether anyone is seated, so a parked
+            // one keeps reporting. Only the machine the player is in counts.
+            string mod = m.Groups[1].Value;
+            double rx = Num.P(m.Groups[2].Value), ry = Num.P(m.Groups[3].Value), rz = Num.P(m.Groups[4].Value);
+            double[] last; bool moving = false;
+            if (modLast.TryGetValue(mod, out last)) moving = Math.Abs(last[0] - rx) + Math.Abs(last[1] - rz) > 0.03;
+            modLast[mod] = new double[] { rx, rz, moving ? now : (last != null ? last[2] : -100000), now };
+            bool movedLately = now - modLast[mod][2] < 1500, mem = hasMem && now - memAt < 1500;
             double fx = Num.P(m.Groups[5].Value), fz = Num.P(m.Groups[6].Value);
+            bool memMoving = mem && now - memMovedAt < 1200, nearMem = mem && Math.Abs(rx - memX) + Math.Abs(rz - memZ) < 15;
+            // The memory reading does not see every machine, so a tracked machine that is moving while the
+            // player's own reading stands still is the one being driven. One that sits still only counts if it
+            // is already the one shown and the player has not walked off since.
+            if (memMoving && !nearMem) return;
+            if (!movedLately && !nearMem && (mod != posMod || memMovedAt > logPosAt)) return;
+            foreach (KeyValuePair<string, double[]> o in modLast)
+            {
+                if (o.Key == mod || now - o.Value[3] > 800) continue;          // only machines reporting right now compete
+                bool otherMoved = now - o.Value[2] < 1500;
+                if (otherMoved && !movedLately) return;                         // the other one is being driven, this one is parked
+                if (otherMoved == movedLately && o.Key == posMod) return;       // no way to tell them apart: keep the one shown
+            }
             if (fx * fx + fz * fz > 0.01) { hx = fx; hz = fz; logHeadAt = now; }
             logPosAt = now;
-            SetPos(Num.P(m.Groups[2].Value), Num.P(m.Groups[3].Value), Num.P(m.Groups[4].Value), m.Groups[1].Value, now);
+            SetPos(rx, ry, rz, mod, now);
         }
         else OnLine2(line, now, c);
     }
