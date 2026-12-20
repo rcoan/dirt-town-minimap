@@ -119,6 +119,20 @@ class SiteMap
     public double X0, Z0, SX = 1024, SZ = 1024; // world extent the map view covers
     public List<Road> Roads = new List<Road>();
     public List<Sign> Signs = new List<Sign>();
+    public ushort[] Ground; public int GW, GH; public double GLow, GHigh;   // the site's original height image
+    public bool HeightAt(double x, double z, out double y)
+    {
+        y = 0;
+        if (Ground == null) return false;
+        double u = (x - X0) / SX * (GW - 1), v = (z - Z0) / SZ * (GH - 1);
+        if (u < 0 || v < 0 || u > GW - 1 || v > GH - 1) return false;
+        // the highest of the points around, so a slope never puts the player inside the hill
+        int best = 0;
+        for (int j = Math.Max(0, (int)v - 1); j <= Math.Min(GH - 1, (int)v + 2); j++)
+            for (int i = Math.Max(0, (int)u - 1); i <= Math.Min(GW - 1, (int)u + 2); i++) best = Math.Max(best, Ground[j * GW + i]);
+        y = GLow + best / 65535.0 * (GHigh - GLow);
+        return true;
+    }
     public List<Res> Resources = new List<Res>(); // deposits a player can dig: gravel, sand, road mix, ore
     public List<Mach> Machines = new List<Mach>();
     public List<Job> Jobs = new List<Job>();
@@ -352,6 +366,7 @@ class SiteMap
                 int w, h;
                 ushort[] data = Png.LoadGray(System.IO.Path.Combine(dir, Str(hm, "file")), out w, out h);
                 s.Map = s.Bake(data, w, h, low, high, trees, strokes, waters);
+                s.Ground = data; s.GW = w; s.GH = h; s.GLow = low; s.GHigh = high;
                 s.Mips = new Bitmap[] { s.Map, Half(s.Map), null };
                 s.Mips[2] = Half(s.Mips[1]);
             }
@@ -499,6 +514,7 @@ class MemTrack
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, IntPtr size, out IntPtr read);
+    [DllImport("kernel32.dll")] static extern bool WriteProcessMemory(IntPtr h, IntPtr addr, byte[] buf, IntPtr size, out IntPtr written);
     [DllImport("kernel32.dll")] static extern IntPtr VirtualQueryEx(IntPtr h, IntPtr addr, out MBI mbi, IntPtr len);
     [StructLayout(LayoutKind.Sequential)]
     struct MBI { public IntPtr Base, AllocBase; public uint AllocProtect; public IntPtr Size; public uint State, Protect, Type; }
@@ -559,6 +575,25 @@ class MemTrack
         recs = next;
         if (me != null && !recs.Contains(me)) me = null;
         if (seat != null && !recs.Contains(seat)) seat = null;
+    }
+
+    // Moves the walker. The only place this program writes to the game, and only when the user asks for it.
+    // Returns null when done, else the reason it was not.
+    public string Teleport(double x, double y, double z)
+    {
+        Rec r = me;
+        if (h == IntPtr.Zero || proc == null || r == null) return "player not found in the game";
+        if (seat != null) return "leave the machine first";
+        if (r.WalkMovedAt < 0) return "walk a few steps first"; // until it moves there is no telling which walker is the player
+        IntPtr hw = OpenProcess(0x0028, false, proc.Id); // write only
+        if (hw == IntPtr.Zero) return "the game refused the write";
+        byte[] v = new byte[24];
+        Buffer.BlockCopy(BitConverter.GetBytes(x), 0, v, 0, 8); Buffer.BlockCopy(BitConverter.GetBytes(y), 0, v, 8, 8); Buffer.BlockCopy(BitConverter.GetBytes(z), 0, v, 16, 8);
+        IntPtr n;
+        bool ok = WriteProcessMemory(hw, (IntPtr)(r.Addr + WalkerAt), v, (IntPtr)24, out n);
+        WriteProcessMemory(hw, (IntPtr)(r.Addr + WalkerAt + 128), v, (IntPtr)24, out n); // the walker's previous position
+        CloseHandle(hw);
+        return ok ? null : "the game refused the write";
     }
 
     bool Vec(long addr, out double x, out double y, out double z)
@@ -653,6 +688,8 @@ class Overlay : Form
     [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string name);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    bool mPoll; long mToggleAt = -100000;
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
@@ -683,13 +720,13 @@ class Overlay : Form
 
     // ---- map state ----
     SiteMap site;
-    bool flipX, flipZ, showRes = true;
+    bool flipX, flipZ, showRes = true, teleport; string tpMsg = ""; long tpMsgAt = -100000;
     long memAt = -100000, logHeadAt = -100000, logPosAt = -100000; bool hasMem, memSeated; long memMovedAt = -100000; double memX, memZ;
     readonly Dictionary<string, double[]> modLast = new Dictionary<string, double[]>(); // per tracked mod: x, z, when it last moved
     double headRefX, headRefZ; Thread memThread;
     bool hasPos; double tx, tz, velX, velZ, px, pz, height, hx, hz = -1; string posMod = "";
     volatile bool tailing; Thread tailThread; long statLate, statAt; int statPos, statTicks, statPaints;
-    readonly Stopwatch clock = Stopwatch.StartNew(); long posAt = -100000;
+    readonly Stopwatch clock = Stopwatch.StartNew(); readonly MemTrack mem = new MemTrack(); long posAt = -100000;
     readonly List<PointF> trail = new List<PointF>();
     readonly List<long> trailAt = new List<long>(); // when each trail point was added
     const int TrailMs = 15000;
@@ -783,6 +820,7 @@ class Overlay : Form
         if (ini.TryGetValue("mini_size", out v) && int.TryParse(v, out n)) miniSize = Math.Max(120, n);
         if (ini.TryGetValue("margin_x", out v) && int.TryParse(v, out n)) marginX = n;
         if (ini.TryGetValue("margin_y", out v) && int.TryParse(v, out n)) marginY = n;
+        if (ini.TryGetValue("teleport", out v)) teleport = v == "on" || v == "1" || v == "true";
         if (ini.TryGetValue("mini_zoom", out v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) miniZoom = d;
     }
 
@@ -832,7 +870,7 @@ class Overlay : Form
     // the player's position read straight from the game (on foot and in any machine), about 20 times a second
     void MemLoop()
     {
-        MemTrack mt = new MemTrack();
+        MemTrack mt = mem;
         while (tailing)
         {
             long now = clock.ElapsedMilliseconds;
@@ -1042,7 +1080,11 @@ class Overlay : Form
             {
                 mDown = true;
                 IntPtr fg = GetForegroundWindow();
-                if (always || fg == Handle || IsGame(fg)) BeginInvoke((MethodInvoker)delegate { SetBig(!big, true); });
+                if ((always || fg == Handle || IsGame(fg)) && clock.ElapsedMilliseconds - mToggleAt > 300)
+                {
+                    mToggleAt = clock.ElapsedMilliseconds;
+                    BeginInvoke((MethodInvoker)delegate { SetBig(!big, true); });
+                }
             }
         }
         return CallNextHookEx(hook, code, wParam, lParam);
@@ -1085,6 +1127,14 @@ class Overlay : Form
     void OnTick()
     {
         tick++; statTicks++;
+        // Windows drops a keyboard hook that ever answers late, so the M key is also watched here
+        bool mNow = (GetAsyncKeyState(0x4D) & 0x8000) != 0;
+        if (mNow && !mPoll && clock.ElapsedMilliseconds - mToggleAt > 300)
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (always || fg == Handle || IsGame(fg)) { mToggleAt = clock.ElapsedMilliseconds; SetBig(!big, true); }
+        }
+        mPoll = mNow;
         if (clock.ElapsedMilliseconds - statAt >= 2000)
         {
             double sec = (clock.ElapsedMilliseconds - statAt) / 1000.0;
@@ -1189,7 +1239,17 @@ class Overlay : Form
                 }
             return;
         }
-        if (e.Button == MouseButtons.Left) { dragging = true; dragAt = e.Location; follow = false; }
+        if (e.Button == MouseButtons.Left && teleport && (ModifierKeys & Keys.Control) != 0)
+        {
+            double mx = bigCx + (e.X - Width / 2.0) / bigZoom, my = bigCy + (e.Y - Height / 2.0) / bigZoom;
+            double wx = site.X0 + (flipX ? site.SX - mx : mx), wz = site.Z0 + (flipZ ? site.SZ - my : my), wy;
+            string why;
+            if (posMod != "on foot" || clock.ElapsedMilliseconds - memAt > 1500) why = "only on foot";
+            else if (!site.HeightAt(wx, wz, out wy)) why = "outside the site";
+            else why = mem.Teleport(wx, wy + 1.5, wz);
+            tpMsg = why == null ? "teleported to " + CellName(wx, wz) : "teleport: " + why; tpMsgAt = clock.ElapsedMilliseconds;
+        }
+        else if (e.Button == MouseButtons.Left) { dragging = true; dragAt = e.Location; follow = false; }
         else if (e.Button == MouseButtons.Right)
         {
             double mx = bigCx + (e.X - Width / 2.0) / bigZoom, my = bigCy + (e.Y - Height / 2.0) / bigZoom;
@@ -1426,6 +1486,7 @@ class Overlay : Form
             string st = hasPos ? string.Format(CultureInfo.InvariantCulture, "you are in {4}   (x {0:0}, z {1:0}, height {2:0.0} m, {3})", px, pz, height, posMod, CellName(px, pz))
                                : "no position yet: sit in a tracked mod machine";
             if (site.Note.Length > 0) st += "   |   " + site.Note;
+            if (clock.ElapsedMilliseconds - tpMsgAt < 5000) st += "   |   " + tpMsg;
             float tw = Math.Max(g.MeasureString(site.Name, fBig).Width, g.MeasureString(st, fSmall).Width) + 24;
             g.FillRectangle(paper, 10, 10, tw, 50); g.DrawRectangle(inkPen, 10, 10, tw, 50);
             g.DrawString(site.Name, fBig, ink, 18, 12); g.DrawString(st, fSmall, ink, 20, 38);
@@ -1442,7 +1503,7 @@ class Overlay : Form
             g.DrawString(gstep.ToString("0") + " m", fSmall, ink, bx + 52, 22);
 
             // legend and help
-            string help = "drag: pan     wheel or + -: zoom     F or double-click: follow you     right-click: waypoint     [ ]: minimap zoom     R: resources on/off     M or Esc: close";
+            string help = "drag: pan     wheel or + -: zoom     F or double-click: follow you     right-click: waypoint     [ ]: minimap zoom     R: resources on/off     M or Esc: close" + (teleport ? "     Ctrl+click: teleport (on foot)" : "");
             float lw = Math.Min(mapW - 20, Math.Max(560, g.MeasureString(help, fSmall).Width + 20));
             g.FillRectangle(paper, 10, h - 62, lw, 52); g.DrawRectangle(inkPen, 10, h - 62, lw, 52);
             string[] names = { "road", "trail", "water", "woods", "grass", "rock", "job", "machine", "gravel", "sand", "road mix", "ore" };

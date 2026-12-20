@@ -145,6 +145,11 @@ When it closes, the program writes a `minimap.ini` file next to the `.exe`. You 
 | `mini_size` | Minimap size, in pixels | 320 |
 | `margin_x`, `margin_y` | Distance from the screen corner | 16 |
 | `mini_zoom` | Minimap zoom, in pixels per meter | 2 |
+| `teleport` | `on` enables teleporting on foot (see below) | off |
+
+### Teleport (optional, off by default)
+
+With `teleport = on` in `minimap.ini`, hold `Ctrl` and click a spot on the large map to move there. It works only on foot, after you have walked a few steps since the overlay started, and it drops you 1.5 m above the site's original terrain: where you dug you fall a little, where you filled you may land inside the dirt. Save first. This is the one feature that writes to the running game; it is meant for solo play only.
 
 ## Common problems
 
@@ -159,7 +164,7 @@ When it closes, the program writes a `minimap.ini` file next to the `.exe`. You 
 Dirt Town's official mod system only lets you add vehicles, and their scripts cannot draw anything on screen. So the map is a separate program, and it learns where you are in two ways:
 
 1. **The tracker** (`install_tracker.py`) adds a snippet to each mod machine's script. While someone sits in it, the machine writes its position to the log about 7 times a second.
-2. **Memory reading.** The overlay reads the position of your figure on foot straight from the running game, about 20 times a second. It only reads; it never writes to the game.
+2. **Memory reading.** The overlay reads the position of your figure on foot straight from the running game, about 20 times a second. It only reads. The one exception is the optional teleport, which is off unless you turn it on.
 3. **The overlay** (`DirtTownMinimap.exe`) sits on top of the game. It follows the log to find out which site was loaded and to read the tracker's positions.
 4. **The map** is drawn from the site's own files: the height image, trees, water, roads, jobs, machines and signs.
 
