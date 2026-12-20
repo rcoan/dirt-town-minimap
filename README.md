@@ -41,17 +41,42 @@ Read this first, so you are not disappointed.
 
 ## How to install
 
-**The quick way:** download `DirtTownMinimap.exe` from the [latest release](https://github.com/rcoan/dirt-town-minimap/releases/latest), run it and start the game. The file is not code-signed, so Windows may warn about it. To build it yourself instead, follow the steps below.
+### One command
 
-### 1. Download this repository
+Open PowerShell and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/rcoan/dirt-town-minimap/main/install.ps1 | iex
+```
+
+It downloads the source, builds it with the compiler that ships with Windows, installs it in `%LOCALAPPDATA%\DirtTownMinimap` with a Start Menu shortcut, starts the minimap and starts Dirt Town through Steam. It changes nothing in the game's folders. Run it again to update.
+
+To pass options, fetch the script as a block:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/rcoan/dirt-town-minimap/main/install.ps1))) -Uninstall
+```
+
+| Option | What it does |
+|---|---|
+| `-Uninstall` | Removes the program and its shortcuts |
+| `-Startup` | Also starts the minimap when you sign in to Windows |
+| `-NoGame` | Does not start Dirt Town |
+| `-NoRun` | Installs only |
+
+### Other ways
+
+You can also download `DirtTownMinimap.exe` from the [latest release](https://github.com/rcoan/dirt-town-minimap/releases/latest) and run it (it is not code-signed, so Windows may warn about it), or build it by hand:
+
+#### 1. Download this repository
 
 Click **Code > Download ZIP** and extract it to any folder, or use `git clone`.
 
-### 2. Build the program
+#### 2. Build the program
 
 Double-click `build.cmd`. It creates `DirtTownMinimap.exe` with the compiler that ships with Windows. There is nothing to install.
 
-### 3. Optional: install the tracker into your mods
+#### 3. Optional: install the tracker into your mods
 
 The tracker gives an exact position and heading while you drive a Workshop vehicle mod, and it keeps working after game updates. With the game closed, open a terminal in the folder and run:
 
@@ -61,7 +86,7 @@ python install_tracker.py
 
 This copies your Workshop vehicle mods into the game's `mods` folder and adds a few lines to each one, so the machine reports its position. The original Workshop mods are not changed.
 
-### 4. Start the minimap and the game
+#### 4. Start the minimap and the game
 
 Double-click `DirtTownMinimap.exe` (it sits in the Windows tray, near the clock) and start Dirt Town. Load a Workshop site: the red arrow appears a few seconds after you start moving.
 
@@ -99,6 +124,8 @@ python install_tracker.py jk_k8 jk_k11_giant
 ```
 
 ## How to uninstall
+
+If you used the one-command install, run it with `-Uninstall` (see above). If you installed the tracker:
 
 ```powershell
 python install_tracker.py --remove
