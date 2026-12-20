@@ -108,6 +108,7 @@ class Mission
     public int Id; public string Title = "", Brief = ""; public bool Tracked, HasPos;
     public double X, Z, Pay; public List<Job> Jobs = new List<Job>();
 }
+class Res { public string Mat; public double R, Thick; public List<PointF> Pts; public bool Named; }
 class Stroke { public byte Bit; public double R; public List<PointF> Pts = new List<PointF>(); }
 
 class SiteMap
@@ -118,6 +119,7 @@ class SiteMap
     public double X0, Z0, SX = 1024, SZ = 1024; // world extent the map view covers
     public List<Road> Roads = new List<Road>();
     public List<Sign> Signs = new List<Sign>();
+    public List<Res> Resources = new List<Res>(); // deposits a player can dig: gravel, sand, road mix, ore
     public List<Mach> Machines = new List<Mach>();
     public List<Job> Jobs = new List<Job>();
     public List<Mission> Missions = new List<Mission>();
@@ -202,6 +204,20 @@ class SiteMap
                 Stroke k = new Stroke();
                 k.Bit = mat == "rock" ? ROCK : TRACK; k.R = Get(row, "radius", 2) * 0.85; k.Pts = Points(row);
                 if (k.Pts.Count > 0) strokes.Add(k);
+                if (k.Pts.Count > 0 && mat.Length > 0 && Array.IndexOf(new string[] { "rock", "duff", "topsoil", "dirt", "asphalt", "concrete", "snow", "ice" }, mat) < 0)
+                {
+                    Res r = new Res(); r.Mat = mat; r.R = Get(row, "radius", 2); r.Thick = Get(row, "thickness", 1); r.Pts = k.Pts; s.Resources.Add(r);
+                }
+            }
+            else if (tool == "profile")
+            {
+                // an ore seam is a cliff whose rock is the ore
+                string mat = Str(row, "rock_material");
+                List<PointF> pts = Points(row);
+                if (mat.Length > 0 && mat != "rock" && pts.Count > 0)
+                {
+                    Res r = new Res(); r.Mat = mat; r.R = Math.Max(4, Get(row, "rock_depth", 8) / 2); r.Thick = Get(row, "height", 10); r.Pts = pts; s.Resources.Add(r);
+                }
             }
             else if (tool == "water_level")
                 waters.Add(new double[] { Get(row, "x", 0), Get(row, "z", 0), Get(row, "radius", 10), Get(row, "height", 0) });
@@ -667,7 +683,7 @@ class Overlay : Form
 
     // ---- map state ----
     SiteMap site;
-    bool flipX, flipZ;
+    bool flipX, flipZ, showRes = true;
     long memAt = -100000, logHeadAt = -100000, logPosAt = -100000; double headRefX, headRefZ; Thread memThread;
     bool hasPos; double tx, tz, velX, velZ, px, pz, height, hx, hz = -1; string posMod = "";
     volatile bool tailing; Thread tailThread; long statLate, statAt; int statPos, statTicks, statPaints;
@@ -687,7 +703,7 @@ class Overlay : Form
     Rectangle gameRect;
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     NotifyIcon tray; int tick; readonly int ownPid = Process.GetCurrentProcess().Id;
-    readonly Font fSmall = new Font("Segoe UI", 9f), fBold = new Font("Segoe UI", 9.5f, FontStyle.Bold), fBig = new Font("Segoe UI Semibold", 13f);
+    readonly Font fSmall = new Font("Segoe UI", 9f), fBold = new Font("Segoe UI", 9.5f, FontStyle.Bold), fBig = new Font("Segoe UI Semibold", 13f), fGrid = new Font("Segoe UI", 7.5f, FontStyle.Bold);
     readonly FontFamily labelFamily = new FontFamily("Segoe UI");
 
     public Overlay(string log, List<string> extraDirs, bool alwaysShow)
@@ -1097,6 +1113,7 @@ class Overlay : Form
             case Keys.Down: follow = false; bigCy += pan; break;
             case Keys.F: case Keys.Space: follow = true; break;
             case Keys.H: Flip(true); break;
+            case Keys.R: showRes = !showRes; break;
             case Keys.V: Flip(false); break;
             case Keys.C: trail.Clear(); trailAt.Clear(); break;
             case Keys.Delete: hasWp = false; selected = null; break;
@@ -1226,6 +1243,9 @@ class Overlay : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (Pen edge = new Pen(Ink, 2)) g.DrawRectangle(edge, (float)ox, (float)oy, (float)(site.SX * zoom), (float)(site.SZ * zoom));
 
+        DrawGrid(g, w, h, zoom, ox, oy);
+        if (showRes) DrawResources(g, w, h, zoom, ox, oy, bigView);
+
         // roads
         foreach (Road r in site.Roads)
         {
@@ -1326,7 +1346,7 @@ class Overlay : Form
             PointF[] d = { new PointF(p.X, p.Y - 9), new PointF(p.X + 8, p.Y), new PointF(p.X, p.Y + 9), new PointF(p.X - 8, p.Y) };
             g.FillPolygon(Brushes.Magenta, d);
             using (Pen line = new Pen(Color.White, 2)) g.DrawPolygon(line, d);
-            if (hasPos) Label(g, Math.Sqrt((wpX - px) * (wpX - px) + (wpZ - pz) * (wpZ - pz)).ToString("0") + " m", p.X + 11, p.Y - 8, 9.5f, Ink, false);
+            if (hasPos) Label(g, Math.Sqrt((wpX - px) * (wpX - px) + (wpZ - pz) * (wpZ - pz)).ToString("0") + " m  " + CellName(wpX, wpZ), p.X + 11, p.Y - 8, 9.5f, Ink, false);
         }
 
         // you
@@ -1355,6 +1375,16 @@ class Overlay : Form
 
         if (bigView) DrawChrome(g, w, h, zoom, panel);
         else if (!hasPos) Label(g, site.Name + "  (no position)", 8, 6, 9.5f, Ink, false);
+        else
+        {
+            string cell = CellName(px, pz);
+            if (cell.Length > 0)
+            {
+                SizeF cs = g.MeasureString(cell, fBig);
+                using (Brush back = new SolidBrush(Color.FromArgb(235, Paper))) g.FillRectangle(back, w - cs.Width - 12, h - cs.Height - 8, cs.Width + 6, cs.Height + 2);
+                using (Brush ink = new SolidBrush(Ink)) g.DrawString(cell, fBig, ink, w - cs.Width - 9, h - cs.Height - 7);
+            }
+        }
         Frame(g, w, h);
     }
 
@@ -1367,7 +1397,7 @@ class Overlay : Form
         using (Pen inkPen = new Pen(Ink, 1.5f))
         {
             // title
-            string st = hasPos ? string.Format(CultureInfo.InvariantCulture, "x {0:0}   z {1:0}   height {2:0.0} m   ({3})", px, pz, height, posMod)
+            string st = hasPos ? string.Format(CultureInfo.InvariantCulture, "you are in {4}   (x {0:0}, z {1:0}, height {2:0.0} m, {3})", px, pz, height, posMod, CellName(px, pz))
                                : "no position yet: sit in a tracked mod machine";
             if (site.Note.Length > 0) st += "   |   " + site.Note;
             float tw = Math.Max(g.MeasureString(site.Name, fBig).Width, g.MeasureString(st, fSmall).Width) + 24;
@@ -1386,12 +1416,13 @@ class Overlay : Form
             g.DrawString(gstep.ToString("0") + " m", fSmall, ink, bx + 52, 22);
 
             // legend and help
-            string help = "drag: pan     wheel or + -: zoom     F or double-click: follow you     right-click: waypoint     [ ]: minimap zoom     M or Esc: close";
+            string help = "drag: pan     wheel or + -: zoom     F or double-click: follow you     right-click: waypoint     [ ]: minimap zoom     R: resources on/off     M or Esc: close";
             float lw = Math.Min(mapW - 20, Math.Max(560, g.MeasureString(help, fSmall).Width + 20));
             g.FillRectangle(paper, 10, h - 62, lw, 52); g.DrawRectangle(inkPen, 10, h - 62, lw, 52);
-            string[] names = { "road", "trail", "water", "woods", "grass", "rock", "job", "machine" };
+            string[] names = { "road", "trail", "water", "woods", "grass", "rock", "job", "machine", "gravel", "sand", "road mix", "ore" };
             Color[] cols = { Color.FromArgb(252, 250, 244), Color.FromArgb(224, 202, 160), Color.FromArgb(100, 174, 232), Color.FromArgb(92, 152, 88),
-                             Color.FromArgb(178, 206, 130), Color.FromArgb(208, 202, 186), Color.FromArgb(70, JobRed), Color.White };
+                             Color.FromArgb(178, 206, 130), Color.FromArgb(208, 202, 186), Color.FromArgb(70, JobRed), Color.White,
+                             ResColor("gravel"), ResColor("sand"), ResColor("roadmix"), ResColor("ore") };
             float lx = 20;
             for (int i = 0; i < names.Length; i++)
             {
@@ -1433,6 +1464,7 @@ class Overlay : Form
                     foreach (Job j in m.Jobs)
                     {
                         string t = (j.Done ? "\u2713 " : "\u2022 ") + (j.Sheet.Length > 0 ? j.Sheet : j.Kind + " " + j.Name);
+                        if (j.HasRect && CellName(j.X, j.Z).Length > 0) t += "  [" + CellName(j.X, j.Z) + "]";
                         g.DrawString(t, fSmall, j.Done ? green : ink, pr.Left + 22, y);
                         y += 18;
                     }
@@ -1446,6 +1478,98 @@ class Overlay : Form
             if (panelScroll > Math.Max(0, total - room)) { panelScroll = (int)Math.Max(0, total - room); dirty = true; }
             g.Clip = old;
         }
+    }
+
+    static Color ResColor(string mat)
+    {
+        if (mat.Contains("gravel")) return Color.FromArgb(255, 140, 0);
+        if (mat == "sand") return Color.FromArgb(250, 220, 40);
+        if (mat == "roadmix") return Color.FromArgb(160, 90, 210);
+        return Color.FromArgb(0, 190, 205); // ore and anything else
+    }
+
+    // deposits of material worth digging, as a tinted band with its name and grid cell
+    void DrawResources(Graphics g, int w, int h, double zoom, double ox, double oy, bool bigView)
+    {
+        List<Res> named = new List<Res>();
+        foreach (Res r in site.Resources)
+        {
+            PointF[] pts = new PointF[Math.Max(2, r.Pts.Count)];
+            for (int i = 0; i < r.Pts.Count; i++) pts[i] = S(r.Pts[i].X, r.Pts[i].Y, zoom, ox, oy);
+            if (r.Pts.Count == 1) pts[1] = new PointF(pts[0].X + 0.1f, pts[0].Y);
+            PointF mid = pts[pts.Length / 2];
+            if (mid.X < -300 || mid.Y < -300 || mid.X > w + 300 || mid.Y > h + 300) continue;
+            Color c = ResColor(r.Mat);
+            float wide = (float)Math.Max(6, 2 * r.R * zoom);
+            using (Pen rim = new Pen(Color.FromArgb(200, c), wide + 3)) using (Pen fill = new Pen(Color.FromArgb(255, Color.FromArgb((c.R + 255) / 2, (c.G + 255) / 2, (c.B + 255) / 2)), wide))
+            {
+                rim.LineJoin = fill.LineJoin = LineJoin.Round; rim.StartCap = rim.EndCap = fill.StartCap = fill.EndCap = LineCap.Round;
+                System.Drawing.Drawing2D.GraphicsState st = g.Save();
+                g.DrawLines(rim, pts);
+                using (Pen soft = new Pen(Color.FromArgb(110, c), wide)) { soft.LineJoin = LineJoin.Round; soft.StartCap = soft.EndCap = LineCap.Round; g.DrawLines(soft, pts); }
+                g.Restore(st);
+            }
+            // one name per deposit: thin layers painted over or beside a named one of the same material stay unnamed
+            bool near = false;
+            foreach (Res o in named) if (o.Mat == r.Mat && Math.Abs(o.Pts[o.Pts.Count / 2].X - r.Pts[r.Pts.Count / 2].X) + Math.Abs(o.Pts[o.Pts.Count / 2].Y - r.Pts[r.Pts.Count / 2].Y) < 120) { near = true; break; }
+            if (near) continue;
+            named.Add(r);
+            PointF wm = r.Pts[r.Pts.Count / 2];
+            string name = r.Mat.Replace('_', ' ') + (bigView ? "  " + CellName(wm.X, wm.Y) : "");
+            Label(g, name, mid.X, mid.Y - 8, bigView ? 10.5f : 9f, Color.FromArgb(c.R * 5 / 10, c.G * 5 / 10, c.B * 5 / 10), true);
+        }
+    }
+
+    // The location grid: square cells, columns A to Z from the west edge and rows 1 to 100 from the north edge.
+    // The cell is the smallest round size that keeps the whole site inside 26 columns and 100 rows.
+    double GridCell()
+    {
+        foreach (double c in new double[] { 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000 })
+            if (site.SX / c <= 26 && site.SZ / c <= 100) return c;
+        return 5000;
+    }
+
+    string CellName(double x, double z)
+    {
+        if (site == null) return "";
+        double c = GridCell();
+        int col = (int)Math.Floor((x - site.X0) / c), row = (int)Math.Floor((z - site.Z0) / c);
+        if (col < 0 || row < 0 || col > 25 || row > 99 || x > site.X0 + site.SX || z > site.Z0 + site.SZ) return "";
+        return ((char)('A' + col)).ToString() + (row + 1).ToString();
+    }
+
+    void DrawGrid(Graphics g, int w, int h, double zoom, double ox, double oy)
+    {
+        double c = GridCell();
+        int cols = (int)Math.Ceiling(site.SX / c - 1e-6), rows = (int)Math.Ceiling(site.SZ / c - 1e-6);
+        g.SmoothingMode = SmoothingMode.None;
+        using (Pen gp = new Pen(Color.FromArgb(85, 60, 44, 30), 1))
+        {
+            for (int i = 1; i < cols; i++)
+            {
+                PointF a = S(site.X0 + i * c, site.Z0, zoom, ox, oy), b = S(site.X0 + i * c, site.Z0 + site.SZ, zoom, ox, oy);
+                if (a.X >= 0 && a.X <= w) g.DrawLine(gp, a.X, Math.Max(0, Math.Min(a.Y, b.Y)), a.X, Math.Min(h, Math.Max(a.Y, b.Y)));
+            }
+            for (int j = 1; j < rows; j++)
+            {
+                PointF a = S(site.X0, site.Z0 + j * c, zoom, ox, oy), b = S(site.X0 + site.SX, site.Z0 + j * c, zoom, ox, oy);
+                if (a.Y >= 0 && a.Y <= h) g.DrawLine(gp, Math.Max(0, Math.Min(a.X, b.X)), a.Y, Math.Min(w, Math.Max(a.X, b.X)), a.Y);
+            }
+        }
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (c * zoom < 34) return; // cells too small on screen for their names
+        using (Brush halo = new SolidBrush(Color.FromArgb(150, 255, 250, 235)))
+        using (Brush ink = new SolidBrush(Color.FromArgb(215, 50, 36, 24)))
+            for (int i = 0; i < cols && i < 26; i++)
+                for (int j = 0; j < rows && j < 100; j++)
+                {
+                    PointF a = S(site.X0 + i * c, site.Z0 + j * c, zoom, ox, oy), b = S(site.X0 + (i + 1) * c, site.Z0 + (j + 1) * c, zoom, ox, oy);
+                    float left = Math.Min(a.X, b.X), top = Math.Min(a.Y, b.Y);
+                    if (left > w || top > h || left < -c * zoom || top < -c * zoom) continue;
+                    string name = ((char)('A' + i)).ToString() + (j + 1).ToString();
+                    g.FillRectangle(halo, left + 2, top + 2, name.Length * 6.2f + 4, 12);
+                    g.DrawString(name, fGrid, ink, left + 2, top + 1);
+                }
     }
 
     PointF S(double x, double z, double zoom, double ox, double oy)

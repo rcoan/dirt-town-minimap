@@ -16,6 +16,8 @@ A minimap for the game [Dirt Town](https://store.steampowered.com/app/5275590/) 
 - **Large map on the `M` key**: drag to pan, use the mouse wheel to zoom.
 - **Looks like the in-game map**: grass, woods, water, slopes, contour lines, roads and trails.
 - **Jobs**: each job shows as a red rectangle with its name. The large map has a list of every contract, its tasks and its pay. Clicking a contract centers the map on it and shows its description.
+- **Location grid**: the map is divided into square cells named by a letter and a number (A1, H12...), columns A to Z from the west and rows from the north. The cell you are in shows on the minimap and at the top of the large map, and every job in the list shows its cell.
+- **Resources**: deposits of gravel, sand, road mix and ore are tinted and named on the map, with their cell. Press `R` to turn them on and off.
 - **Waypoint**: right-click the large map to mark a spot. It shows on the minimap with the distance to it.
 - **Trail**: an orange line shows where you have been in the last 15 seconds.
 - **Machines and signs** of the site show on the map.
@@ -27,7 +29,7 @@ Read this first, so you are not disappointed.
 - **Position on foot and in stock machines depends on the game version.** It is read from the game's memory and was made for game version 0.2.0. After a game update it may stop working until the program is updated; the tracker for Workshop machines keeps working.
 - **In a stock machine the arrow moves once the machine moves.** Until then it stays where you boarded. The heading comes from the direction of travel, so it does not turn while you stand still.
 - **Only Workshop sites have a picture.** On the stock sites (Valley and Flower Hill) you get a plain grid with your trail.
-- **The terrain shown is the site's original terrain.** Dirt you have moved does not show.
+- **The terrain shown is the site's original terrain.** Dirt you have moved does not show, and a deposit you have dug out still shows as a resource.
 - **Machines show where they spawned**, not where they are now.
 - **A job turns green** only if it was finished in the current game session.
 - **It is not on the Steam Workshop** and cannot be published there, because it is a separate program from the game.
@@ -104,6 +106,7 @@ The minimap only shows while Dirt Town is the active window.
 | Right-click | Sets or removes the waypoint |
 | Click a job in the list | Centers the map on it and shows its description |
 | `[` and `]` | Minimap zoom |
+| `R` | Shows or hides the resources |
 | `Delete` | Removes the waypoint and the selection |
 | `H` and `V` | Mirrors the map, if it shows flipped on some site |
 
