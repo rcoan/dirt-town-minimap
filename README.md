@@ -24,8 +24,8 @@ A minimap for the game [Dirt Town](https://store.steampowered.com/app/5275590/) 
 
 Read this first, so you are not disappointed.
 
-- **Position on foot depends on the game version.** It is read from the game's memory and was made for game version 0.2.0. After a game update it may stop working until the program is updated; the tracker for Workshop machines keeps working.
-- **The game's stock machines are not confirmed yet.** The program tries to follow the machine you drive, but this has only been tested on foot and in tracked Workshop machines.
+- **Position on foot and in stock machines depends on the game version.** It is read from the game's memory and was made for game version 0.2.0. After a game update it may stop working until the program is updated; the tracker for Workshop machines keeps working.
+- **In a stock machine the arrow moves once the machine moves.** Until then it stays where you boarded. The heading comes from the direction of travel, so it does not turn while you stand still.
 - **Only Workshop sites have a picture.** On the stock sites (Valley and Flower Hill) you get a plain grid with your trail.
 - **The terrain shown is the site's original terrain.** Dirt you have moved does not show.
 - **Machines show where they spawned**, not where they are now.
